@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .control import BUGGY, FIXED, Registry
+from .replay import router as xmodem_router
 from .sample import expected_bytes
 from .store import WaveStore
 
@@ -67,6 +68,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="wave-replay", lifespan=lifespan)
+
+# XMODEM-CRC 串口留档还原（回放页主功能）；必须在末尾 StaticFiles 挂载之前注册。
+app.include_router(xmodem_router)
 
 
 def log_intent(app: FastAPI, rid: str, lane: str, kind: str, op: str,

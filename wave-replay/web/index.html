@@ -3,227 +3,390 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>录波回放 · 串段复现与修复</title>
+<title>录波回放 · XMODEM-CRC 留档还原</title>
 <style>
-  :root { --bd:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; }
+  :root { --bd:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --okbg:#dafbe1;
+          --bad:#cf222e; --badbg:#ffebe9; --warn:#9a6700; --warnbg:#fff8c5;
+          --blue:#0969da; --bluebg:#ddf4ff; --ink:#1f2328; --muted:#656d76; }
   * { box-sizing: border-box; }
-  body { font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-         margin: 0; padding: 20px; color: #1f2328; }
-  h1 { font-size: 20px; margin: 0 0 12px; }
-  h2 { font-size: 15px; margin: 18px 0 8px; }
-  .panel { border: 1px solid var(--bd); border-radius: 8px; padding: 14px; margin-bottom: 16px; background: #fff; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .kv { display: flex; flex-wrap: wrap; gap: 18px; }
-  .kv b { display: block; font-size: 16px; }
-  .muted { color: #656d76; }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
-  .tag.buggy { background: #ffebe9; color: var(--bad); }
-  .tag.fixed { background: #dafbe1; color: var(--ok); }
+  body { font: 14px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+         margin: 0; padding: 20px; color: var(--ink); background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  a { color: var(--blue); }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .panel { border: 1px solid var(--bd); border-radius: 8px; padding: 16px; margin-bottom: 16px; background: #fff; }
+  .panel.soft { background: var(--bg); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .muted { color: var(--muted); }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--okbg); color: var(--ok); }
+  .tag.bad { background: var(--badbg); color: var(--bad); }
+  .tag.warn { background: var(--warnbg); color: var(--warn); }
+  .tag.info { background: var(--bluebg); color: var(--blue); }
+  .tag.gray { background: #eaeef2; color: var(--muted); }
   button { border: 1px solid var(--bd); background: var(--bg); border-radius: 6px;
-           padding: 6px 12px; cursor: pointer; font-size: 13px; }
+           padding: 7px 14px; cursor: pointer; font-size: 13px; }
+  button:hover:not(:disabled) { border-color: #8c959f; background: #eef1f4; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary { background: #0969da; color: #fff; border-color: #0969da; }
-  button.danger { background: #cf222e; color: #fff; border-color: #cf222e; }
-  input { width: 110px; padding: 5px 7px; border: 1px solid var(--bd); border-radius: 6px; font-size: 13px; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { border: 1px solid var(--bd); padding: 4px 8px; text-align: left; }
-  th { background: var(--bg); }
-  .ok { color: var(--ok); font-weight: 600; }
-  .bad { color: var(--bad); font-weight: 600; }
-  .warn { color: var(--warn); font-weight: 600; }
-  .bar { height: 8px; background: #eaeef2; border-radius: 4px; overflow: hidden; margin-top: 6px; }
-  .bar > i { display: block; height: 100%; background: #0969da; width: 0; }
-  .lane { min-height: 260px; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #0860c4; }
+  button.big { padding: 10px 22px; font-size: 15px; }
+  input[type=number], input[type=text] { padding: 7px 9px; border: 1px solid var(--bd); border-radius: 6px; font-size: 14px; width: 170px; }
+  input[type=file] { display: none; }
+  .dropzone { border: 2px dashed #b6c0ca; border-radius: 8px; padding: 22px; text-align: center;
+              cursor: pointer; background: #fbfcfd; transition: border-color .15s, background .15s; }
+  .dropzone.drag { border-color: var(--blue); background: var(--bluebg); }
+  .dropzone .fname { font-weight: 600; margin-top: 6px; word-break: break-all; }
+  .samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .scard { border: 1px solid var(--bd); border-radius: 8px; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+  .scard h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scard .desc { color: var(--muted); font-size: 12.5px; min-height: 38px; }
+  .scard .meta { font-size: 12px; color: var(--muted); }
+  .scard .acts { display: flex; gap: 8px; margin-top: 4px; }
+  .banner { border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid; }
+  .banner.ok { background: var(--okbg); border-color: #86dfa4; }
+  .banner.bad { background: var(--badbg); border-color: #f0a3a8; }
+  .banner h2 { margin: 0 0 6px; font-size: 16px; }
+  .banner.ok h2 { color: var(--ok); }
+  .banner.bad h2 { color: var(--bad); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 10px 0; }
+  .kv > div { background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; padding: 8px 10px; }
+  .kv span { display: block; color: var(--muted); font-size: 12px; }
+  .kv b { font-size: 15px; word-break: break-all; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 8px; }
+  th, td { border: 1px solid var(--bd); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--bg); position: sticky; top: 0; }
+  .tablewrap { max-height: 320px; overflow: auto; border-radius: 6px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .chip { background: var(--bg); border: 1px solid var(--bd); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .chip.miss { background: var(--badbg); border-color: #f0a3a8; color: var(--bad); }
+  .steps { counter-reset: step; }
+  .rules li { margin-bottom: 4px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #bcd3f5;
+             border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .footer { color: var(--muted); font-size: 12px; margin: 8px 0 24px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .hidden { display: none !important; }
+  .sha { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+  pre.hex { background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; padding: 8px;
+            font-size: 11.5px; overflow-x: auto; margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; }
 </style>
 </head>
 <body>
-<h1>录波回放 · 字节取段服务（共用句柄串段复现 / pread 修复 / 回退）</h1>
+<h1>录波回放 · XMODEM-CRC 串口留档还原</h1>
+<p class="sub">
+  老录波仪原文件取不到时，上传值班端保存的<strong>当次串口发送端二进制留档</strong>，
+  填入仪器登记的录波字节数，按 XMODEM-CRC 规则还原原文件供复盘。
+  <a href="/range.html">旧版 Range 取段面板 →</a>
+</p>
 
+<!-- 示例留档 -->
 <div class="panel">
-  <div class="kv">
-    <div><span class="muted">服务 PID（同一进程）</span><b id="pid">-</b></div>
-    <div><span class="muted">录波文件句柄数</span><b id="handles">-</b></div>
-    <div><span class="muted">进程总 fd</span><b id="fds">-</b></div>
-    <div><span class="muted">当前模式</span><b><span id="mode" class="tag buggy">buggy</span></b></div>
-    <div><span class="muted">活跃取段</span><b id="active">-</b></div>
-  </div>
-  <div class="muted" id="meta" style="margin-top:8px"></div>
-  <div class="row" style="margin-top:10px">
-    <button class="primary" id="btn-fixed">启用修复（fixed / pread）</button>
-    <button id="btn-buggy">回退原读法（buggy / lseek+read）</button>
-    <span class="muted">切换不重启服务；在途请求按各自读法粘性收尾。</span>
+  <h2>① 试跑留档（随服务附带，点击可载入表单或直接试跑）</h2>
+  <div id="sample-grid" class="samples"><div class="muted">正在加载示例清单…</div></div>
+</div>
+
+<!-- 上传与登记 -->
+<div class="panel">
+  <h2>② 上传留档并填写仪器登记字节数</h2>
+  <div class="grid2">
+    <div>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择留档文件">
+        <div style="font-size:15px">📄 点击选择，或将 <code>.bin</code> 留档拖拽到此处</div>
+        <div class="fname" id="file-name">未选择文件</div>
+        <div class="muted" style="margin-top:4px">仅解析 SOH(0x01) 128 字节数据帧 + EOT(0x04) 的 XMODEM-CRC 发送记录</div>
+        <input type="file" id="file-input" accept=".bin,.dat,.log,.record,application/octet-stream" />
+      </div>
+    </div>
+    <div>
+      <label for="length"><strong>仪器登记的录波字节数 N</strong>（原档长度，字节）</label>
+      <div class="row" style="margin-top:8px">
+        <input type="number" id="length" min="1" step="1" placeholder="例如 33000" inputmode="numeric" />
+        <span class="tag info" id="block-hint">N = -</span>
+      </div>
+      <div class="muted" id="length-hint">块数 = ⌈N / 128⌉；最后一块只保留 N 字节内的内容。</div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary big" id="btn-run">开始还原</button>
+        <button id="btn-reset">重置</button>
+        <span id="run-status" class="muted"></span>
+      </div>
+      <div class="muted" style="font-size:12px">解析为流式处理：分块读取、输出落盘，服务端额外内存不随录波长度增长。</div>
+    </div>
   </div>
 </div>
 
-<div class="grid">
-  <div class="panel lane" id="lane-panel-1"></div>
-  <div class="panel lane" id="lane-panel-2"></div>
+<!-- 结果 -->
+<div id="result-area"></div>
+
+<!-- 规则说明 -->
+<div class="panel soft rules">
+  <h2>还原判定规则（服务端严格执行）</h2>
+  <ol class="steps" style="margin:0; padding-left: 20px">
+    <li>只处理由 <code>SOH</code> 数据帧（固定 133 字节：SOH + 块号 + 反码 + 128 数据 + CRC16/XMODEM）与 <code>EOT</code> 组成的记录，从首块开始。</li>
+    <li>块号反码不符或 CRC 不符的块<strong>不计入录波</strong>；只有后续读到<strong>有效重送</strong>才能补上该块。</li>
+    <li>同一块的有效重送：内容相同只算一次；内容不同立即<strong>拒绝</strong>并指出冲突位置。</li>
+    <li>块号 <code>255 → 0</code> 回绕后照常计入<strong>新块</strong>（按滚动逻辑序号区分，不被线号复用混淆）。</li>
+    <li>读到<strong>第一个 EOT</strong>，且有效块从首块起连续、块数与登记长度 <code>⌈N/128⌉</code> 相符，才提供下载；末块截断到 N 字节。</li>
+    <li>遇到<strong>非法帧头、缺块、断帧或缺 EOT</strong>，返回记录内偏移与原因，<strong>本次不提供下载</strong>。</li>
+  </ol>
 </div>
 
-<div class="panel">
-  <h2 style="margin-top:0">服务端取段登记（含逐块校验）</h2>
-  <table>
-    <thead><tr>
-      <th>request</th><th>lane</th><th>区间</th><th>读法</th><th>状态</th>
-      <th>块数</th><th>已发字节</th><th>错误块</th><th>首错偏移</th><th>在途升级</th>
-    </tr></thead>
-    <tbody id="req-rows"></tbody>
-  </table>
+<div class="footer">
+  wave-replay · FastAPI + 原生页面 · Docker Compose 启动（<code>docker compose up --build</code>）·
+  接口 <code>POST /api/xmodem/reconstruct</code>
 </div>
 
 <script>
-// 与服务端 app.sample 保持一致：byte(offset) = fmix32(offset) & 0xff
-const MASK32 = 0xffffffffn, C1 = 0x7feb352dn, C2 = 0x846ca68bn;
-function fmix32(x) {
-  x = (x ^ (x >> 16n)) * C1 & MASK32;
-  x = (x ^ (x >> 15n)) * C2 & MASK32;
-  return (x ^ (x >> 16n)) & MASK32;
+"use strict";
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = s => String(s === null || s === undefined ? "" : s)
+  .replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtOff = o => o === null || o === undefined ? "—" : `${o}（0x${Number(o).toString(16).toUpperCase()}）`;
+
+let selectedFile = null;
+let busy = false;
+
+function setFile(file) {
+  selectedFile = file || null;
+  const el = $("#file-name");
+  if (file) el.textContent = `${file.name} · ${file.size.toLocaleString()} B`;
+  else el.textContent = "未选择文件";
 }
-const expectedByte = off => Number(fmix32(BigInt(off)) & 255n);
 
-function makeLane(id, name, defStart, defEnd) {
-  const el = document.getElementById(`lane-panel-${id}`);
-  el.innerHTML = `
-    <h2 style="margin-top:0">${name}</h2>
-    <div class="row">
-      起 <input value="${defStart}" data-k="start">
-      止 <input value="${defEnd}" data-k="end">
-      <button class="primary" data-act="start">开始取段</button>
-      <button data-act="pause" disabled>暂停</button>
-      <button data-act="resume" disabled>恢复</button>
-      <button class="danger" data-act="abort" disabled>中止</button>
-    </div>
-    <div class="muted">request: <code data-v="rid">-</code></div>
-    <div class="bar"><i data-v="bar"></i></div>
-    <div style="margin-top:8px">
-      进度 <b data-v="prog">0 / 0</b> 字节；
-      客户端校验：<b data-v="verdict" class="muted">未开始</b>
-    </div>
-    <div class="muted" style="margin-top:6px" data-v="detail"></div>`;
-  const q = k => el.querySelector(`[data-k="${k}"]`);
-  const v = k => el.querySelector(`[data-v="${k}"]`);
-  const btn = act => el.querySelector(`[data-act="${act}"]`);
-  const state = { ctrl: null, rid: null, start: 0, end: 0, recv: 0,
-                  bad: 0, firstBad: null, paused: false, done: false };
+function updateBlockHint() {
+  const n = parseInt($("#length").value, 10);
+  const hint = $("#block-hint");
+  if (!Number.isFinite(n) || n <= 0) { hint.textContent = "N = -"; return; }
+  const k = Math.ceil(n / 128);
+  const tail = n - (k - 1) * 128;
+  hint.textContent = `应有 ${k} 块（末块 ${tail} 字节）`;
+}
+$("#length").addEventListener("input", updateBlockHint);
 
-  function setButtons(running, paused) {
-    btn("start").disabled = running;
-    btn("pause").disabled = !running || paused;
-    btn("resume").disabled = !running || !paused;
-    btn("abort").disabled = !running;
+// ---- 文件选择 / 拖拽 ----
+const dz = $("#dropzone"), fi = $("#file-input");
+dz.addEventListener("click", () => fi.click());
+dz.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fi.click(); } });
+fi.addEventListener("change", () => setFile(fi.files && fi.files[0] ? fi.files[0] : null));
+["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+dz.addEventListener("drop", e => {
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) {
+    setFile(f);
+    try { const dt = new DataTransfer(); dt.items.add(f); fi.files = dt.files; } catch (_) {}
   }
-  setButtons(false, false);
+});
 
-  btn("start").onclick = async () => {
-    const start = Number(q("start").value), end = Number(q("end").value);
-    if (!(Number.isInteger(start) && Number.isInteger(end)) || start > end) {
-      v("verdict").textContent = "区间非法"; return;
-    }
-    Object.assign(state, { start, end, recv: 0, bad: 0, firstBad: null,
-                           paused: false, done: false, rid: null });
-    v("prog").textContent = `0 / ${end - start + 1}`;
-    v("verdict").className = "muted"; v("verdict").textContent = "取段中…";
-    v("detail").textContent = ""; v("bar").style.width = "0";
-    setButtons(true, false);
+$("#btn-reset").addEventListener("click", () => {
+  setFile(null); fi.value = ""; $("#length").value = ""; updateBlockHint();
+  $("#result-area").innerHTML = ""; $("#run-status").textContent = "";
+});
 
-    const ctrl = new AbortController(); state.ctrl = ctrl;
-    try {
-      const resp = await fetch(`/wave?start=${start}&end=${end}&lane=${encodeURIComponent(name)}`,
-                               { signal: ctrl.signal });
-      state.rid = resp.headers.get("X-Request-Id");
-      v("rid").textContent = state.rid;
-      const reader = resp.body.getReader();
-      let pos = start;
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        for (const byte of value) {
-          if (byte !== expectedByte(pos)) {
-            state.bad++;
-            if (state.firstBad === null) state.firstBad = pos;
-          }
-          pos++;
-        }
-        state.recv += value.length;
-        const total = end - start + 1;
-        v("prog").textContent = `${state.recv} / ${total}`;
-        v("bar").style.width = `${(state.recv / total * 100).toFixed(1)}%`;
-        if (state.bad) {
-          v("verdict").className = "bad";
-          v("verdict").textContent = `串段：${state.bad} 字节不符`;
-        }
-      }
-      state.done = true;
-      if (state.bad === 0) {
-        v("verdict").className = "ok"; v("verdict").textContent = "全部字节正确 ✔";
-      }
-      v("detail").textContent = `首错偏移=${state.firstBad ?? "-"}`;
-    } catch (err) {
-      v("verdict").className = "warn";
-      v("verdict").textContent = err.name === "AbortError" ? "已中止" : ("异常: " + err.message);
-    } finally {
-      state.ctrl = null; setButtons(false, false);
-    }
-  };
-
-  btn("pause").onclick = async () => {
-    if (!state.rid) return;
-    await fetch(`/requests/${state.rid}/pause`, { method: "POST" });
-    state.paused = true; setButtons(true, true);
-  };
-  btn("resume").onclick = async () => {
-    if (!state.rid) return;
-    await fetch(`/requests/${state.rid}/resume`, { method: "POST" });
-    state.paused = false; setButtons(true, false);
-  };
-  btn("abort").onclick = () => { state.ctrl && state.ctrl.abort(); };
-  return state;
-}
-
-const lane1 = makeLane(1, "lane-1", 1048576, 3145727);
-const lane2 = makeLane(2, "lane-2", 0, 524287);
-
-document.getElementById("btn-fixed").onclick =
-  () => fetch("/mode", { method: "POST", headers: { "Content-Type": "application/json" },
-                         body: JSON.stringify({ mode: "fixed" }) });
-document.getElementById("btn-buggy").onclick =
-  () => fetch("/mode", { method: "POST", headers: { "Content-Type": "application/json" },
-                         body: JSON.stringify({ mode: "buggy" }) });
-
-function fmtReader(r, upgraded) {
-  const cls = r === "fixed" ? "fixed" : "buggy";
-  return `<span class="tag ${cls}">${r}</span>${upgraded ? " (在途升级)" : ""}`;
-}
-
-async function poll() {
+// ---- 示例清单 ----
+async function loadSamples() {
+  const grid = $("#sample-grid");
   try {
-    const [s, m] = await Promise.all([fetch("/state").then(r => r.json()),
-                                      fetch("/meta").then(r => r.json())]);
-    document.getElementById("pid").textContent = s.pid;
-    document.getElementById("handles").textContent = s.recording_handle_count;
-    document.getElementById("fds").textContent = s.total_fd_count;
-    document.getElementById("active").textContent = s.active_count;
-    const modeEl = document.getElementById("mode");
-    modeEl.textContent = s.mode;
-    modeEl.className = "tag " + s.mode;
-    document.getElementById("meta").textContent =
-      `文件 ${s.recording_path}，大小 ${m.size} 字节，共享 fd=${m.fd}，` +
-      `分块 ${m.chunk_size} 字节，串段窗口 ${m.interleave_delay}s`;
-
-    const rows = s.requests.slice().reverse().map(r => `<tr>
-      <td><code>${r.request_id}</code></td><td>${r.lane}</td>
-      <td>${r.start}-${r.end - 1}</td><td>${fmtReader(r.reader_kind, r.upgraded)}</td>
-      <td>${r.state}${r.pause_hit ? " (曾暂停)" : ""}</td>
-      <td>${r.chunks_sent}</td><td>${r.bytes_sent}</td>
-      <td class="${r.bad_chunks ? "bad" : "ok"}">${r.bad_chunks}</td>
-      <td>${r.first_bad_at ?? "-"}</td><td>${r.upgraded ? "是" : "-"}</td></tr>`);
-    document.getElementById("req-rows").innerHTML = rows.join("");
-  } catch (_) { /* 服务未就绪时忽略 */ }
+    const r = await fetch("/api/xmodem/samples");
+    const data = await r.json();
+    const samples = data.samples || [];
+    if (!samples.length) { grid.innerHTML = '<div class="muted">未发现示例留档（data/xmodem/manifest.json），可直接上传自有留档。</div>'; return; }
+    grid.innerHTML = samples.map(s => `
+      <div class="scard">
+        <h3>${esc(s.label || s.id)}
+          ${s.expect === "ok"
+              ? '<span class="tag ok">应还原成功</span>'
+              : `<span class="tag bad">预期失败：${esc(s.expected_code || "")}</span>`}
+        </h3>
+        <div class="desc">${esc(s.description || "")}</div>
+        <div class="meta mono">${esc(s.file)} · ${(s.size_bytes || 0).toLocaleString()} B · 登记 N=${esc(s.declared_length)}</div>
+        <div class="acts">
+          <button data-act="load" data-id="${esc(s.id)}">载入表单</button>
+          <button class="primary" data-act="trial" data-id="${esc(s.id)}">直接试跑</button>
+        </div>
+      </div>`).join("");
+  } catch (e) {
+    grid.innerHTML = `<div class="tag bad">示例清单加载失败：${esc(e)}</div>`;
+  }
 }
-poll();
-setInterval(poll, 1000);
+$("#sample-grid").addEventListener("click", async e => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id, act = btn.dataset.act;
+  const s = (await (await fetch("/api/xmodem/samples")).json()).samples.find(x => x.id === id);
+  if (!s) return;
+  $("#run-status").innerHTML = '<span class="spinner"></span>正在获取示例留档…';
+  try {
+    const resp = await fetch(`/api/xmodem/samples/${encodeURIComponent(id)}/file`);
+    const blob = await resp.blob();
+    const f = new File([blob], s.file, { type: "application/octet-stream" });
+    $("#length").value = s.declared_length; updateBlockHint();
+    setFile(f);
+    try { const dt = new DataTransfer(); dt.items.add(f); $("#file-input").files = dt.files; } catch (_) {}
+    $("#run-status").textContent = `已载入示例「${s.label || s.id}」`;
+    if (act === "trial") await doReconstruct(f, s.declared_length);
+  } catch (err) {
+    $("#run-status").textContent = "示例载入失败：" + err;
+  }
+});
+
+// ---- 提交还原 ----
+$("#btn-run").addEventListener("click", () => {
+  const n = parseInt($("#length").value, 10);
+  if (!selectedFile) { renderClientError("请先选择或拖入串口留档文件（也可点上方示例）。"); return; }
+  if (!Number.isFinite(n) || n <= 0) { renderClientError("请填写仪器登记的录波字节数 N（正整数）。"); return; }
+  doReconstruct(selectedFile, n);
+});
+
+function renderClientError(msg) {
+  $("#result-area").innerHTML = `
+    <div class="banner bad"><h2>无法提交</h2><div>${esc(msg)}</div></div>`;
+  $("#result-area").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function doReconstruct(file, n) {
+  if (busy) return;
+  busy = true;
+  const btn = $("#btn-run"); btn.disabled = true;
+  $("#run-status").innerHTML = '<span class="spinner"></span>正在流式解析并还原…';
+  $("#result-area").innerHTML = "";
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("declared_length", String(n));
+    const resp = await fetch("/api/xmodem/reconstruct", { method: "POST", body: fd });
+    const data = await resp.json();
+    if (resp.ok && data.ok) renderSuccess(data);
+    else renderFailure(data, resp.status);
+  } catch (e) {
+    renderClientError("请求服务失败：" + e);
+  } finally {
+    busy = false; btn.disabled = false;
+    $("#run-status").textContent = "";
+  }
+}
+
+// ---- 结果渲染 ----
+function eventRow(ev) {
+  const typeTag = { new_block: ["info", "新块"], duplicate: ["ok", "相同重送去重"],
+                    bad_frame: ["bad", "坏帧跳过"], wrap: ["warn", "回绕"], }[ev.type] || ["gray", ev.type];
+  let detail = "";
+  if (ev.type === "new_block") detail = `逻辑第 ${ev.logical_index + 1} 块 · 线号 ${ev.wire_block}` + (ev.wrap ? " · <b class='warn'>255→0 回绕，计为新块</b>" : "") + (ev.role === "first" ? " · 首块锚定" : "");
+  else if (ev.type === "duplicate") detail = `逻辑第 ${ev.logical_index + 1} 块 · 线号 ${ev.wire_block} · 内容相同，仅计一次`;
+  else if (ev.type === "bad_frame") detail = (ev.reasons || []).map(esc).join("；");
+  else if (ev.type === "wrap") detail = `逻辑第 ${ev.logical_index + 1} 块 · 线号 ${ev.from_wire} → ${ev.to_wire}`;
+  return `<tr>
+    <td><span class="tag ${typeTag[0]}">${typeTag[1]}</span></td>
+    <td class="mono">${fmtOff(ev.offset)}</td>
+    <td>${ev.frame ? "#" + ev.frame : "—"}</td>
+    <td>${esc(detail)}</td></tr>`;
+}
+
+function renderSuccess(d) {
+  const dlName = `wave-reconstructed-${d.declared_length}B.bin`;
+  const wrapChips = d.wrap_count ? `<span class="chip">回绕 ${d.wrap_count} 次</span>` : "";
+  const badChips = d.bad_frames ? `<span class="chip">跳过坏帧 ${d.bad_frames}</span>` : "";
+  const dupChips = d.duplicate_blocks ? `<span class="chip">相同重送去重 ${d.duplicate_blocks}</span>` : "";
+  $("#result-area").innerHTML = `
+  <div class="banner ok">
+    <h2>✅ 还原成功：第一个 EOT 已读到，有效块连续且块数与登记长度相符</h2>
+    <div>原档 <b>${d.declared_length.toLocaleString()}</b> 字节已还原（${d.expected_blocks} 块，末块截断保留），可下载供复盘。</div>
+    <div class="row" style="margin:12px 0 0">
+      <a class="primary big" style="display:inline-block;text-decoration:none;border-radius:6px"
+         href="${esc(d.download_url)}" download="${esc(dlName)}">⬇ 下载还原文件 ${esc(dlName)}</a>
+      <span class="muted">任务号 <code>${esc(d.job_id)}</code></span>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>核对摘要</h2>
+    <div class="chips">
+      <span class="chip">新计有效块 ${d.new_blocks}</span>
+      <span class="chip">连续块 ${d.recovered_blocks}/${d.expected_blocks}</span>
+      ${dupChips}${badChips}${wrapChips}
+      <span class="chip">EOT 偏移 ${fmtOff(d.eot_offset)}</span>
+      <span class="chip">记录消费 ${d.record_bytes.toLocaleString()} B${d.trailing_bytes ? ` · EOT 后残余 ${d.trailing_bytes} B 已忽略` : ""}</span>
+    </div>
+    <div class="kv">
+      <div><span>登记长度 N</span><b>${d.declared_length.toLocaleString()} B</b></div>
+      <div><span>应有块数 ⌈N/128⌉</span><b>${d.expected_blocks}</b></div>
+      <div><span>输出文件大小</span><b>${d.output_bytes.toLocaleString()} B</b></div>
+      <div><span>SHA-256</span><b class="sha">${esc(d.sha256)}</b></div>
+    </div>
+    <div class="muted">首块前 128 字节预览（十六进制）：</div>
+    <pre class="hex mono">${esc(d.preview_hex.replace(/(..)/g, "$1 ").trim())}</pre>
+  </div>
+  ${(d.bad_frame_events && d.bad_frame_events.length) ? `
+  <div class="panel">
+    <h2>坏帧与补送记录（不计入录波，由有效重送补上；最多回显最近 ${d.bad_frame_events.length} 条）</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>类型</th><th>记录偏移</th><th>帧序</th><th>原因 / 说明</th></tr></thead>
+      <tbody>${(d.bad_frame_events || []).map(eventRow).join("")}</tbody>
+    </table></div>
+  </div>` : ""}
+  <div class="panel">
+    <h2>解析事件时间线（最近 ${(d.events || []).length} 条，服务端事件环有界）</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>事件</th><th>偏移</th><th>帧序</th><th>说明</th></tr></thead>
+      <tbody>${(d.events || []).map(eventRow).join("") || '<tr><td colspan="4" class="muted">无事件</td></tr>'}</tbody>
+    </table></div>
+  </div>`;
+  $("#result-area").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderFailure(data, status) {
+  const e = data.error || { code: "unknown", message: "未知错误" };
+  const diag = data.diagnostics || {};
+  const counters = diag.counters || {};
+  const missing = e.missing || [];
+  let extra = "";
+  if (e.code === "missing_blocks") {
+    extra = `
+      <div class="muted" style="margin:8px 0 4px">缺失逻辑块（${e.missing_count ?? missing.length} 个，${e.missing_truncated ? "下列仅展示前 200 个" : "全部列出"}）：</div>
+      <div class="chips">${missing.map(m =>
+        `<span class="chip miss">逻辑第 ${m.logical_index + 1} 块 · 线号 ${m.wire_block === null ? "?" : m.wire_block}</span>`).join("")}</div>`;
+  }
+  const badRows = (diag.bad_frames || []).map(eventRow).join("");
+  const timeline = (diag.events || []).map(eventRow).join("");
+  $("#result-area").innerHTML = `
+  <div class="banner bad">
+    <h2>❌ 还原被拒绝（HTTP ${status} · ${esc(e.code)}）——本次不提供下载</h2>
+    <div style="font-size:14px">${esc(e.message)}</div>
+    <div class="chips" style="margin-top:10px">
+      ${e.offset !== undefined && e.offset !== null ? `<span class="chip miss">问题位置：记录偏移 ${fmtOff(e.offset)}</span>` : ""}
+      ${e.frame ? `<span class="chip">帧序号 #${e.frame}</span>` : ""}
+      ${e.wire_block !== undefined ? `<span class="chip">块号线号 ${e.wire_block}</span>` : ""}
+      ${e.declared_length !== undefined ? `<span class="chip">登记 N=${e.declared_length}</span>` : ""}
+      ${e.expected_blocks !== undefined ? `<span class="chip">应有块 ${e.expected_blocks} · 已连续 ${e.recovered_blocks ?? "?"}</span>` : ""}
+      ${counters.bad ? `<span class="chip">累计坏帧 ${counters.bad}</span>` : ""}
+      ${counters.frames ? `<span class="chip">已扫描 SOH 帧 ${counters.frames}</span>` : ""}
+    </div>
+    <div class="muted" style="margin-top:6px">请值班员按偏移/原因核对串口留档（是否截断、缺块、帧头损坏或重送内容不一致），重新取得完整留档后再试。</div>
+  </div>
+  ${extra}
+  ${badRows ? `<div class="panel">
+    <h2>已登记的坏帧（反码 / CRC 不符，未计入录波）</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>类型</th><th>记录偏移</th><th>帧序</th><th>原因 / 说明</th></tr></thead>
+      <tbody>${badRows}</tbody>
+    </table></div>
+  </div>` : ""}
+  ${timeline ? `<div class="panel">
+    <h2>解析事件时间线（失败前的有界事件记录）</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>事件</th><th>偏移</th><th>帧序</th><th>说明</th></tr></thead>
+      <tbody>${timeline}</tbody>
+    </table></div>
+  </div>` : ""}`;
+  $("#result-area").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+loadSamples();
+updateBlockHint();
 </script>
 </body>
 </html>

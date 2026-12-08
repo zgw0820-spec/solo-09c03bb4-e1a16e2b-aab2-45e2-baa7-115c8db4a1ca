@@ -6,6 +6,8 @@ traces/*.out
 traces/*.out.*
 traces/*.json
 traces/*.pid
-data/*.bin
-data/*.json
+# 旧 Range 面板的 4MiB 样例在镜像构建时重新生成，不送入构建上下文；
+# data/xmodem/ 下的 XMODEM 试跑留档必须随上下文 COPY 进镜像。
+data/sample.bin
+data/sample.bin.json
 .git/

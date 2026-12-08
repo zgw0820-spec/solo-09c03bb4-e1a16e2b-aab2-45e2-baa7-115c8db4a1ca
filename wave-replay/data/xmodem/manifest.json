@@ -1,0 +1,93 @@
+[
+  {
+    "id": "wrap",
+    "label": "回绕样例（255→0）",
+    "description": "258 个连续有效块，线号经历 255→0 回绕后照常计入新块；末块为 104 有效字节 + 填充，还原截断到 33000 B。",
+    "file": "wrap-255to0.bin",
+    "declared_length": 33000,
+    "expected_blocks": 258,
+    "expect": "ok",
+    "expected_code": null,
+    "record_sha256": "55f38ed7416189d4ddbdb2b71195dcd092cfea5acc0dc02a63f6af563b6f3576",
+    "reconstructed_sha256": "4b7b057d4c66c0d1b3f710daf3651d12c89679acf8bea56f5668df6dd658b2ec",
+    "size_bytes": 34315
+  },
+  {
+    "id": "retransmit",
+    "label": "重送样例（坏帧补送 + 相同去重）",
+    "description": "第 5/9/13 块（逻辑序号 4/8/12）各有一个坏 CRC 或坏反码帧，随后有效重送补齐；第 7 块（逻辑 6）有效帧原样重发一次，内容相同只计一次。",
+    "file": "retransmit.bin",
+    "declared_length": 4096,
+    "expected_blocks": 32,
+    "expect": "ok",
+    "expected_code": null,
+    "record_sha256": "3a453f9a7cce99c9a37d207201a578600931f66d4a8d77c4728ed944ec80e143",
+    "reconstructed_sha256": "561a9d5af9f5d74f388e950de2b95099e6942580659a3b0d07a7cf5efaa1e96a",
+    "size_bytes": 4789
+  },
+  {
+    "id": "broken-tail",
+    "label": "断尾样例（末帧截断）",
+    "description": "前 15 帧完整，最后一个 SOH 帧只写入帧头加 57 字节数据便中断，属于断帧；页面应定位到最后一帧偏移并说明缺多少字节，不提供下载。",
+    "file": "broken-tail-frame.bin",
+    "declared_length": 2048,
+    "expected_blocks": 16,
+    "expect": "error",
+    "expected_code": "truncated_frame",
+    "record_sha256": "e24e3765c3f03ac5a842a61b80b3cd24f982b758ecf9f4735de3c4818052b44e",
+    "reconstructed_sha256": "854155bb26d036efb7b74e1e0f1b879792f7dc3de2e969738c294079a87d21ea",
+    "size_bytes": 2055
+  },
+  {
+    "id": "missing-eot",
+    "label": "缺 EOT 样例",
+    "description": "8 个数据帧全部完整，但记录结尾没有 EOT(0x04)；应在 EOF 偏移报告缺少结束标志。",
+    "file": "missing-eot.bin",
+    "declared_length": 1024,
+    "expected_blocks": 8,
+    "expect": "error",
+    "expected_code": "missing_eot",
+    "record_sha256": "4ef4e862aeef29f677c0c01b47552b668bb1541ba9d6ee99c38df9184be51047",
+    "reconstructed_sha256": "17086dec33dce719d3581646727a33dda82a32f5400aa37c8d7902a1e907e7ff",
+    "size_bytes": 1064
+  },
+  {
+    "id": "content-conflict",
+    "label": "冲突重送样例（同块内容不同）",
+    "description": "第 8 块先收到正确波形，随后同一线号的有效重送携带完全不同的 128 字节；按规则拒绝还原并指出冲突帧偏移。",
+    "file": "content-conflict.bin",
+    "declared_length": 1024,
+    "expected_blocks": 8,
+    "expect": "error",
+    "expected_code": "content_conflict",
+    "record_sha256": "4a67302a521886479de5ce5b52d996bb85e0f2eb8cf718321551ebb45dd6ddad",
+    "reconstructed_sha256": "17086dec33dce719d3581646727a33dda82a32f5400aa37c8d7902a1e907e7ff",
+    "size_bytes": 1198
+  },
+  {
+    "id": "missing-block",
+    "label": "缺块样例（提前 EOT）",
+    "description": "仅连续发送前 11 块后即出现 EOT，登记长度 2048 B 要求 16 块；应报告缺失逻辑第 12～16 块及各自线号。",
+    "file": "missing-block.bin",
+    "declared_length": 2048,
+    "expected_blocks": 16,
+    "expect": "error",
+    "expected_code": "missing_blocks",
+    "record_sha256": "023631a7832aacb9f8812146c6abc12818de3a25be86325219c1eac14f05c43f",
+    "reconstructed_sha256": "854155bb26d036efb7b74e1e0f1b879792f7dc3de2e969738c294079a87d21ea",
+    "size_bytes": 1464
+  },
+  {
+    "id": "bad-header",
+    "label": "非法帧头样例",
+    "description": "首块之后出现不属于 SOH/EOT 的帧头字节 0x02；应在该字节偏移报告非法帧头。",
+    "file": "bad-header.bin",
+    "declared_length": 512,
+    "expected_blocks": 4,
+    "expect": "error",
+    "expected_code": "illegal_frame_header",
+    "record_sha256": "10b047565e8638c77d403b6dae3d17b492473a9c727b17adaf6d50eac99e2d21",
+    "reconstructed_sha256": "fddb5332886e484e1e3ee52838bfff9f1e010a5a97ec990b582e2d030282ca7d",
+    "size_bytes": 137
+  }
+]

@@ -8,6 +8,10 @@ services:
     environment:
       WAVE_CHUNK_SIZE: "65536"
       WAVE_INTERLEAVE_DELAY: "0.05"
+      # XMODEM 留档还原：示例目录与还原任务输出目录（容器内）
+      WAVE_XMODEM_SAMPLES_DIR: "/app/data/xmodem"
+      WAVE_JOB_DIR: "/tmp/wave-replay-jobs"
+      WAVE_MAX_UPLOAD_MB: "512"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else 1)"]
